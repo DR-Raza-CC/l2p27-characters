@@ -153,7 +153,7 @@ function card(r) {
       <span class="pill ${cls}">${label}</span></div>
     <dl class="facts">
       <dt>Jersey</dt><dd>${esc(r.jerseyName) || '—'}</dd>
-      <dt>Age / height</dt><dd>${esc(r.age) || '—'} / ${esc(r.height) || '—'}</dd>
+      <dt>Age (20/8/27) / height</dt><dd>${esc(r.age) || '—'} / ${esc(r.height) || '—'}</dd>
       <dt>Build</dt><dd>${esc(r.build) || '—'}</dd>
       <dt>Role</dt><dd>${r.roleFinal ? '<b>' + esc(r.roleFinal) + '</b>' + (r.role && r.role !== r.roleFinal ? ' <span class="muted">(asked: ' + esc(r.role) + ')</span>' : '') : (esc(r.role) || '—')}</dd>
       <dt>Personality</dt><dd>${esc(r.personality.join(', ')) || '—'}</dd>
@@ -179,7 +179,7 @@ function card(r) {
         <div><label class="f">Name on jersey</label><input type="text" data-f="jerseyName" maxlength="14" value="${esc(r.jerseyName)}"></div>
       </div>
       <div class="row2">
-        <div><label class="f">Age</label><input type="number" data-f="age" value="${esc(r.age)}"></div>
+        <div><label class="f">Age on 20 Aug 2027</label><input type="number" data-f="age" value="${esc(r.age)}"></div>
         <div><label class="f">Height</label><input type="text" data-f="height" value="${esc(r.height)}"></div>
       </div>
       <div class="row2">
