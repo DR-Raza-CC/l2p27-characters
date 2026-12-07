@@ -62,6 +62,7 @@ function lightbox(src) {
 
 const PHOTO_KINDS = [
   { k: 'selfie', ic: '🤳', lb: 'Selfie', st: 'Required · face the camera', req: true },
+  { k: 'jersey', ic: '👕', lb: 'Jersey', st: 'DR jersey by default' },
   { k: 'bike', ic: '🚲', lb: 'Bike', st: 'Side-on photo' },
   { k: 'helmet', ic: '⛑️', lb: 'Helmet', st: 'Photo or screenshot' },
   { k: 'glasses', ic: '🕶️', lb: 'Glasses', st: 'Photo or screenshot' },

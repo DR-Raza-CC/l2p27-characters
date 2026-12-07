@@ -65,12 +65,13 @@
     <!-- 2. Kit -->
     <section class="card">
       <h2><span class="num">2</span>Your photos &amp; kit</h2>
-      <p class="sub">Everyone wears the DR jersey, so you don't need to upload one. We'll put <b>your</b> name on the back.</p>
-      <div class="jersey">
+      <p class="sub">We've pre-loaded any photos we already have of you. Tap any box to change it.</p>
+      <div class="jersey" id="jerseyBanner">
         <img src="jersey.jpg" alt="DesiRiders L2P27 jersey, front and back">
-        <div class="tag">Back of your jersey will say: <b id="jerseyTag">—</b></div>
+        <div class="tag">DR jersey (default) · back will say: <b id="jerseyTag">—</b></div>
       </div>
       <div class="tiles" id="tiles"></div>
+      <button class="btn ghost small hidden" id="useDrJersey" style="margin-top:10px">↩ Use the DR jersey instead of mine</button>
       <label class="check"><input type="checkbox" id="noGlasses"> I don't wear cycling glasses</label>
       <p class="hint" style="margin-top:10px">Tip: for the selfie, face the camera in good light, no sunglasses or cap. Photos or screenshots from a shop website are both fine for kit.</p>
     </section>
@@ -142,13 +143,20 @@ function fill() {
 }
 
 function renderTiles() {
+  const ownJersey = pending.jersey && pending.jersey !== 'CLEAR' ? true : (pending.jersey === 'CLEAR' ? false : R.photos.jersey);
+  $('jerseyBanner').classList.toggle('hidden', !!ownJersey);
+  $('useDrJersey').classList.toggle('hidden', !ownJersey);
   $('tiles').innerHTML = PHOTO_KINDS.map(p => {
-    const has = !!pending[p.k] || R.photos[p.k];
     const off = p.k === 'glasses' && $('noGlasses').checked;
+    let src = '', ov = '';
+    if (pending[p.k] && pending[p.k] !== 'CLEAR') { src = pending[p.k]; ov = '✓ ' + p.lb + ' · tap to change'; }
+    else if (p.k === 'jersey' && !ownJersey) { src = 'jersey.jpg'; ov = 'DR jersey · tap to use yours'; }
+    else if (R.thumbs && R.thumbs[p.k]) { src = R.thumbs[p.k]; ov = '✓ ' + p.lb + ' · tap to change'; }
+    const has = !!src || (R.photos[p.k] && pending[p.k] !== 'CLEAR');
     return `<label class="tile${p.req ? ' req' : ''}${has ? ' has' : ''}${off ? ' off' : ''}">
       <input type="file" accept="image/*" data-k="${p.k}"${off ? ' disabled' : ''}>
-      ${pending[p.k] ? `<img class="pv" src="${pending[p.k]}" alt=""><div class="ov">✓ ${p.lb} · tap to change</div>` :
-        `<div class="ic">${p.ic}</div><div class="lb">${p.lb}</div><div class="st">${R.photos[p.k] ? '✓ Uploaded · tap to change' : p.st}</div>`}
+      ${src ? `<img class="pv" src="${src}" alt="" style="${p.k === 'jersey' && !ownJersey ? 'object-fit:contain;background:#fff' : ''}"><div class="ov">${ov}</div>` :
+        `<div class="ic">${p.ic}</div><div class="lb">${p.lb}</div><div class="st">${has ? '✓ Saved · tap to change' : p.st}</div>`}
     </label>`;
   }).join('');
 }
@@ -229,6 +237,7 @@ $('chips').addEventListener('click', e => {
   if (!c.classList.contains('on') && document.querySelectorAll('.chip.on').length >= 3) { toast('Pick up to 3 — you can swap one out.'); return; }
   c.classList.toggle('on'); setDirty(true);
 });
+$('useDrJersey').onclick = () => { pending.jersey = 'CLEAR'; renderTiles(); setDirty(true); };
 $('saveBtn').onclick = async () => { try { await save(); } catch (e) { toast(e.message, true); setDirty(true); } };
 
 $('gallery').addEventListener('click', async e => {

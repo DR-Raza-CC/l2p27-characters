@@ -134,6 +134,7 @@ function card(r) {
   const thumbs = PHOTO_KINDS.map(p => {
     const id = r.photoIds[p.k];
     if (p.k === 'glasses' && r.noGlasses) return `<a class="none" title="No glasses">🚫</a>`;
+    if (p.k === 'jersey' && !id) return `<a title="DR jersey (default)"><img src="jersey.jpg" alt="DR jersey" style="object-fit:contain;background:#fff"></a>`;
     return id ? `<a href="${driveView(id)}" target="_blank" title="${p.lb}"><img src="${driveImg(id, 200)}" alt="${p.lb}" onerror="this.replaceWith(document.createTextNode('${p.ic}'))"></a>`
               : `<a class="none" title="${p.lb} missing">${p.ic}</a>`;
   }).join('');
