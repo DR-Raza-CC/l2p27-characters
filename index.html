@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>L2P27 · Create your character</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">DesiRiders · London ➜ Paris 2027</div>
+  <h1 id="hello">Create your L2P27 character</h1>
+  <p>Tell us about you and add a few photos. Raza will turn you into a 3D animated rider for the L2P27 story.</p>
+</header>
+<div class="stripe"></div>
+
+<main>
+  <div id="loading" class="card center"><div class="spinner"></div><p class="muted">Loading your page…</p></div>
+  <div id="fatal" class="card center hidden"><h2 style="justify-content:center">Hmm 🤔</h2><p id="fatalMsg" class="muted"></p></div>
+
+  <div id="app" class="hidden">
+    <!-- 1. About you -->
+    <section class="card">
+      <h2><span class="num">1</span>About you</h2>
+      <p class="sub">This is what goes into your character and the L2P27 story.</p>
+
+      <div class="row2">
+        <div>
+          <label class="f" for="displayName">Display name</label>
+          <input type="text" id="displayName" maxlength="40" placeholder="e.g. Rocket">
+        </div>
+        <div>
+          <label class="f" for="jerseyName">Name on jersey <span class="hint">(max 14)</span></label>
+          <input type="text" id="jerseyName" maxlength="14" placeholder="e.g. ROCKET" style="text-transform:uppercase">
+        </div>
+      </div>
+
+      <div class="row2">
+        <div>
+          <label class="f" for="age">Age</label>
+          <input type="number" id="age" min="5" max="99" inputmode="numeric" placeholder="e.g. 42">
+        </div>
+        <div>
+          <label class="f" for="height">Height</label>
+          <input type="text" id="height" maxlength="20" placeholder="e.g. 5ft 10 or 178cm">
+        </div>
+      </div>
+
+      <label class="f" for="build">Build</label>
+      <select id="build"></select>
+
+      <label class="f" for="role">Your role in the group <span class="hint">(Raza has the final say 😉)</span></label>
+      <select id="role"></select>
+      <input type="text" id="roleOther" class="hidden" maxlength="40" placeholder="Your own role" style="margin-top:8px">
+      <div id="finalRole" class="final-role hidden"></div>
+
+      <label class="f">Personality <span class="hint">(pick up to 3)</span></label>
+      <div id="chips" class="chips"></div>
+
+      <label class="f" for="funFact">One fun fact about you on a bike <span class="hint">(optional)</span></label>
+      <textarea id="funFact" maxlength="300" placeholder="e.g. Always first to the café stop"></textarea>
+    </section>
+
+    <!-- 2. Kit -->
+    <section class="card">
+      <h2><span class="num">2</span>Your photos &amp; kit</h2>
+      <p class="sub">Everyone wears the DR jersey, so you don't need to upload one. We'll put <b>your</b> name on the back.</p>
+      <div class="jersey">
+        <img src="jersey.jpg" alt="DesiRiders L2P27 jersey, front and back">
+        <div class="tag">Back of your jersey will say: <b id="jerseyTag">—</b></div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <label class="check"><input type="checkbox" id="noGlasses"> I don't wear cycling glasses</label>
+      <p class="hint" style="margin-top:10px">Tip: for the selfie, face the camera in good light, no sunglasses or cap. Photos or screenshots from a shop website are both fine for kit.</p>
+    </section>
+
+    <!-- 3. Character -->
+    <section class="card">
+      <h2><span class="num">3</span>Your character</h2>
+      <p class="sub" id="charText"></p>
+      <div id="galleryWrap" class="hidden">
+        <p class="sub" style="margin:4px 0 0">Tap ⭐ on the one you like best. Raza picks the final one for the story.</p>
+        <div class="gallery" id="gallery"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="sticky hidden" id="sticky">
+  <div class="in">
+    <div class="msg" id="saveMsg">All saved ✓</div>
+    <button class="btn green" id="saveBtn">Save</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const T = params.get('t') || '';
+let R = null, OPT = null, pending = {}, dirty = false;
+const $ = id => document.getElementById(id);
+
+async function load() {
+  try {
+    const j = await api('get', { t: T });
+    R = j.rider; OPT = j.options;
+    fill();
+    $('loading').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    $('sticky').classList.remove('hidden');
+  } catch (e) {
+    $('loading').classList.add('hidden');
+    $('fatal').classList.remove('hidden');
+    $('fatalMsg').textContent = e.message;
+  }
+}
+
+function fill() {
+  $('hello').textContent = 'Hi ' + (R.displayName || R.name.split(' ')[0]) + ' 👋';
+  $('displayName').value = R.displayName;
+  $('jerseyName').value = R.jerseyName;
+  $('age').value = R.age;
+  $('height').value = R.height;
+  $('funFact').value = R.funFact;
+  $('noGlasses').checked = R.noGlasses;
+
+  $('build').innerHTML = '<option value="">Choose…</option>' + OPT.builds.map(b => `<option${b === R.build ? ' selected' : ''}>${esc(b)}</option>`).join('');
+
+  const inList = !R.role || OPT.roles.indexOf(R.role) !== -1;
+  $('role').innerHTML = '<option value="">Choose…</option>' +
+    OPT.roles.map(r => `<option${r === R.role ? ' selected' : ''}>${esc(r)}</option>`).join('') +
+    `<option value="__other"${!inList ? ' selected' : ''}>Something else…</option>`;
+  $('roleOther').value = inList ? '' : R.role;
+  $('roleOther').classList.toggle('hidden', inList);
+  if (R.roleFinal) { $('finalRole').textContent = '🏅 Your official L2P27 role: ' + R.roleFinal; $('finalRole').classList.remove('hidden'); }
+
+  $('chips').innerHTML = OPT.personality.map(p => `<span class="chip${R.personality.indexOf(p) !== -1 ? ' on' : ''}" data-v="${esc(p)}">${esc(p)}</span>`).join('');
+
+  renderTiles(); renderJerseyTag(); renderCharacter(); setDirty(false);
+}
+
+function renderTiles() {
+  $('tiles').innerHTML = PHOTO_KINDS.map(p => {
+    const has = !!pending[p.k] || R.photos[p.k];
+    const off = p.k === 'glasses' && $('noGlasses').checked;
+    return `<label class="tile${p.req ? ' req' : ''}${has ? ' has' : ''}${off ? ' off' : ''}">
+      <input type="file" accept="image/*" data-k="${p.k}"${off ? ' disabled' : ''}>
+      ${pending[p.k] ? `<img class="pv" src="${pending[p.k]}" alt=""><div class="ov">✓ ${p.lb} · tap to change</div>` :
+        `<div class="ic">${p.ic}</div><div class="lb">${p.lb}</div><div class="st">${R.photos[p.k] ? '✓ Uploaded · tap to change' : p.st}</div>`}
+    </label>`;
+  }).join('');
+}
+
+function renderJerseyTag() {
+  $('jerseyTag').textContent = ($('jerseyName').value || $('displayName').value || '—').toUpperCase();
+}
+
+function renderCharacter() {
+  const ready = R.photos.selfie && R.displayName;
+  $('charText').textContent = R.images.length
+    ? (R.chosen ? 'Your character is locked in for the story 🎉' : `Raza has made ${R.images.length} version${R.images.length > 1 ? 's' : ''} of you so far.`)
+    : (ready ? '✅ All set! Raza will create your character and it will appear here (up to 3 versions). Check back soon.'
+             : 'Fill in your details, add your selfie, then tap Save. Your character will appear here once Raza has made it.');
+  $('galleryWrap').classList.toggle('hidden', !R.images.length);
+  $('gallery').innerHTML = R.images.slice().reverse().map(im => {
+    const fav = R.favourite === im.n, chosen = R.chosen === im.n;
+    return `<div class="shot${fav ? ' fav' : ''}${chosen ? ' chosen' : ''}">
+      ${chosen ? '<span class="badge g">✅ Raza picked this one</span>' : `<span class="badge">#${im.n}</span>`}
+      <img src="${driveImg(im.id, 900)}" alt="Character version ${im.n}" data-big="${driveImg(im.id, 1600)}" loading="lazy">
+      <div class="bar"><span class="muted">Version ${im.n}</span>
+        <button class="btn small ${fav ? 'green' : 'ghost'}" data-fav="${im.n}">${fav ? '⭐ My favourite' : '☆ Favourite'}</button></div>
+    </div>`;
+  }).join('');
+}
+
+function setDirty(d) {
+  dirty = d;
+  $('saveMsg').textContent = d ? 'You have unsaved changes' : 'All saved ✓';
+  $('saveBtn').disabled = !d;
+}
+
+function collect() {
+  const roleSel = $('role').value;
+  return {
+    displayName: $('displayName').value.trim(),
+    jerseyName: $('jerseyName').value.trim().toUpperCase(),
+    age: $('age').value,
+    height: $('height').value.trim(),
+    build: $('build').value,
+    role: roleSel === '__other' ? $('roleOther').value.trim() : roleSel,
+    personality: [...document.querySelectorAll('.chip.on')].map(c => c.dataset.v),
+    funFact: $('funFact').value.trim(),
+    noGlasses: $('noGlasses').checked
+  };
+}
+
+async function save(quiet) {
+  const f = collect();
+  if (!f.displayName) throw new Error('Please add your display name.');
+  $('saveBtn').disabled = true; $('saveMsg').textContent = 'Saving…';
+  const j = await api('save', { t: T, fields: f, photos: pending });
+  R = j.rider; pending = {};
+  renderTiles(); renderCharacter(); setDirty(false);
+  if (!quiet) toast('Saved ✓');
+}
+
+// ---------- events ----------
+document.addEventListener('input', e => {
+  if (!R || !e.target.closest('#app')) return;
+  if (e.target.id === 'jerseyName' || e.target.id === 'displayName') renderJerseyTag();
+  if (e.target.type !== 'file') setDirty(true);
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.id === 'role') { $('roleOther').classList.toggle('hidden', t.value !== '__other'); setDirty(true); }
+  if (t.id === 'build') setDirty(true);
+  if (t.id === 'noGlasses') { renderTiles(); setDirty(true); }
+  if (t.type === 'file' && t.files[0]) {
+    try {
+      pending[t.dataset.k] = await compressImage(t.files[0], t.dataset.k === 'bike' ? 1280 : 1024);
+      renderTiles(); setDirty(true);
+    } catch (err) { toast(err.message, true); }
+  }
+});
+$('chips').addEventListener('click', e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  if (!c.classList.contains('on') && document.querySelectorAll('.chip.on').length >= 3) { toast('Pick up to 3 — you can swap one out.'); return; }
+  c.classList.toggle('on'); setDirty(true);
+});
+$('saveBtn').onclick = async () => { try { await save(); } catch (e) { toast(e.message, true); setDirty(true); } };
+
+$('gallery').addEventListener('click', async e => {
+  const img = e.target.closest('img[data-big]');
+  if (img) { lightbox(img.dataset.big); return; }
+  const b = e.target.closest('[data-fav]'); if (!b) return;
+  const n = Number(b.dataset.fav);
+  try { R = (await api('favourite', { t: T, n: R.favourite === n ? 0 : n })).rider; renderCharacter(); toast(R.favourite ? 'Favourite saved ⭐' : 'Favourite cleared'); }
+  catch (err) { toast(err.message, true); }
+});
+
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+if (!T) { $('loading').classList.add('hidden'); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = 'Please open this page using your personal link from Raza.'; }
+else load();
+</script>
+</body>
+</html>

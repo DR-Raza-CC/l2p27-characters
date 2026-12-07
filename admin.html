@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>L2P27 Characters · Admin</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  main{max-width:1200px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+  .toolbar input,.toolbar select{width:auto;flex:1;min-width:160px}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .stat{background:#fff;border-radius:12px;box-shadow:var(--shadow);padding:10px 14px;font-size:13px;color:var(--muted)}
+  .stat b{display:block;font-size:22px;color:var(--ink)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+  .rc{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:10px}
+  .rc .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .rc .hd h3{margin:0;font-size:17px}
+  .rc .hd .who{font-size:13px;color:var(--muted)}
+  .facts{font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+  .facts dt{color:var(--muted)} .facts dd{margin:0}
+  .thumbs{display:flex;gap:6px;flex-wrap:wrap}
+  .thumbs a{width:46px;height:46px;border-radius:8px;overflow:hidden;border:1px solid var(--line);display:grid;place-items:center;font-size:18px;background:#f6f4f3;text-decoration:none;position:relative}
+  .thumbs a img{width:100%;height:100%;object-fit:cover}
+  .thumbs a.none{opacity:.35}
+  .imgs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .imgs .shot img{aspect-ratio:3/4}
+  .imgs .bar{padding:5px 6px;font-size:12px;flex-wrap:wrap}
+  .imgs .btn.small{padding:5px 8px;font-size:12px;white-space:nowrap}
+  .actions{display:flex;flex-wrap:wrap;gap:6px}
+  details.edit summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--green-dark)}
+  details.edit .row2{margin-top:4px}
+  details.edit label.f{margin-top:8px;font-size:13px}
+  details.edit input,details.edit select,details.edit textarea{font-size:14px;padding:8px 10px}
+  .ph{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .ph label{font-size:12px;border:1px dashed var(--line);border-radius:8px;padding:5px 8px;cursor:pointer}
+  .ph label.set{border-color:var(--green);color:var(--green-dark);font-weight:700}
+  .ph input{display:none}
+  .gen-busy{font-size:13px;color:var(--muted)}
+  #login{max-width:420px;margin:40px auto}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">DesiRiders · L2P27 · Admin</div>
+  <h1>Character control room</h1>
+  <p>Copy each rider's prompt and photos into Gemini, upload the results, and pick the final character.</p>
+</header>
+<div class="stripe"></div>
+
+<main>
+  <div id="login" class="card">
+    <h2>Admin sign-in</h2>
+    <p class="sub">Enter the admin key from the Apps Script log (run <code>showAdminKey</code> if you lose it).</p>
+    <input type="text" id="key" placeholder="Admin key" autocomplete="off">
+    <button class="btn red block" id="loginBtn" style="margin-top:12px">Open</button>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="stats" id="stats"></div>
+    <div class="toolbar">
+      <input type="text" id="q" placeholder="Search rider…">
+      <select id="filter">
+        <option value="all">Everyone</option>
+        <option value="notstarted">Not started</option>
+        <option value="noimage">Ready to create</option>
+        <option value="choose">Has images, not chosen</option>
+        <option value="done">Chosen ✓</option>
+      </select>
+      <button class="btn ghost small" id="copyLinks">📋 Copy WhatsApp links</button>
+      <button class="btn ghost small" id="reload">↻ Refresh</button>
+      <button class="btn ghost small" id="logout">Sign out</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let KEY = localStorage.getItem('l2pAdminKey') || '';
+let RIDERS = [], OPT = null;
+const pend = {}; // token -> {kind: dataURL}
+
+
+async function load() {
+  try {
+    const j = await api('admin.list', { key: KEY });
+    RIDERS = j.riders; OPT = j.options;
+    localStorage.setItem('l2pAdminKey', KEY);
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    render();
+  } catch (e) {
+    toast(e.message, true);
+    $('login').classList.remove('hidden'); $('app').classList.add('hidden');
+  }
+}
+
+function status(r) {
+  if (r.chosen) return ['done', 'Chosen ✓', 'green'];
+  if (r.images.length) return ['choose', r.images.length + ' image' + (r.images.length > 1 ? 's' : '') + ' · pick one', 'amber'];
+  if (r.photos.selfie) return ['noimage', 'Ready to create', 'red'];
+  if (r.updated) return ['noimage', 'Details in, no selfie', 'red'];
+  return ['notstarted', 'Not started', ''];
+}
+
+function render() {
+  const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
+  const counts = { notstarted: 0, noimage: 0, choose: 0, done: 0 };
+  RIDERS.forEach(r => counts[status(r)[0]]++);
+  const imgs = RIDERS.reduce((a, r) => a + r.images.length, 0);
+  $('stats').innerHTML = [
+    ['Riders', RIDERS.length], ['Not started', counts.notstarted], ['Ready to create', counts.noimage],
+    ['To pick', counts.choose], ['Chosen', counts.done], ['Images made', imgs]
+  ].map(s => `<div class="stat"><b>${s[1]}</b>${s[0]}</div>`).join('');
+
+  const list = RIDERS.filter(r => (f === 'all' || status(r)[0] === f) &&
+    (!q || (r.name + ' ' + r.displayName).toLowerCase().indexOf(q) !== -1));
+  $('grid').innerHTML = list.map(card).join('') || '<p class="muted">Nobody here.</p>';
+}
+
+function opts(list, val) {
+  const has = !val || list.indexOf(val) !== -1;
+  return '<option value="">—</option>' + (has ? '' : `<option selected>${esc(val)}</option>`) +
+    list.map(x => `<option${x === val ? ' selected' : ''}>${esc(x)}</option>`).join('');
+}
+
+function card(r) {
+  const [, label, cls] = status(r);
+  const t = esc(r.token);
+  const thumbs = PHOTO_KINDS.map(p => {
+    const id = r.photoIds[p.k];
+    if (p.k === 'glasses' && r.noGlasses) return `<a class="none" title="No glasses">🚫</a>`;
+    return id ? `<a href="${driveView(id)}" target="_blank" title="${p.lb}"><img src="${driveImg(id, 200)}" alt="${p.lb}" onerror="this.replaceWith(document.createTextNode('${p.ic}'))"></a>`
+              : `<a class="none" title="${p.lb} missing">${p.ic}</a>`;
+  }).join('');
+  const imgs = r.images.map(im => {
+    const fav = r.favourite === im.n, ch = r.chosen === im.n;
+    return `<div class="shot${ch ? ' chosen' : ''}${fav ? ' fav' : ''}">
+      <span class="badge${ch ? ' g' : ''}">${ch ? '✅' : ''}${fav ? '⭐' : ''} #${im.n}</span>
+      <img src="${driveImg(im.id, 500)}" data-big="${driveImg(im.id, 1600)}" alt="Attempt ${im.n}" loading="lazy">
+      <div class="bar"><button class="btn small ${ch ? 'green' : 'ghost'}" data-act="choose" data-t="${t}" data-n="${ch ? 0 : im.n}">${ch ? 'Chosen' : 'Use this'}</button>
+      <a href="${driveView(im.id)}" target="_blank" title="Open in Drive">↗</a>
+      <button class="btn small ghost" data-act="rm" data-t="${t}" data-n="${im.n}" title="Remove">🗑</button></div></div>`;
+  }).join('');
+  const p = pend[r.token] || {};
+  return `<div class="rc" data-t="${t}">
+    <div class="hd"><div><h3>${esc(r.displayName || r.name)}</h3><div class="who">${esc(r.name)}${r.updated ? ' · updated ' + esc(r.updated) : ''}</div></div>
+      <span class="pill ${cls}">${label}</span></div>
+    <dl class="facts">
+      <dt>Jersey</dt><dd>${esc(r.jerseyName) || '—'}</dd>
+      <dt>Age / height</dt><dd>${esc(r.age) || '—'} / ${esc(r.height) || '—'}</dd>
+      <dt>Build</dt><dd>${esc(r.build) || '—'}</dd>
+      <dt>Role</dt><dd>${r.roleFinal ? '<b>' + esc(r.roleFinal) + '</b>' + (r.role && r.role !== r.roleFinal ? ' <span class="muted">(asked: ' + esc(r.role) + ')</span>' : '') : (esc(r.role) || '—')}</dd>
+      <dt>Personality</dt><dd>${esc(r.personality.join(', ')) || '—'}</dd>
+      ${r.funFact ? `<dt>Fun fact</dt><dd>${esc(r.funFact)}</dd>` : ''}
+      ${r.notes ? `<dt>Notes</dt><dd>${esc(r.notes)}</dd>` : ''}
+    </dl>
+    <div class="thumbs">${thumbs}</div>
+    ${r.images.length ? `<div class="imgs">${imgs}</div>` : ''}
+    <div class="actions">
+      <button class="btn small ${r.photoIds.selfie ? 'red' : 'ghost'}" data-act="prompt" data-t="${t}" ${r.photoIds.selfie ? '' : 'disabled'}>📋 Copy prompt</button>
+      <button class="btn small ghost" data-act="photos" data-t="${t}" ${r.photoIds.selfie ? '' : 'disabled'}>🖼️ Get photos</button>
+      <label class="btn small green" style="${r.images.length >= r.allowed ? 'opacity:.5;pointer-events:none' : ''}">⬆️ Upload result<input type="file" accept="image/*" data-up="${t}" hidden></label>
+    </div>
+    <div class="actions">
+      <span class="pill">Images ${r.images.length}/${r.allowed}</span>
+      <button class="btn ghost small" data-act="slot" data-t="${t}">+1 slot</button>
+      <button class="btn ghost small" data-act="copy" data-t="${t}">🔗 Copy link</button>
+      <a class="btn ghost small" href="${esc(r.link) || ('./?t=' + t)}" target="_blank">Open as rider</a>
+    </div>
+    <details class="edit"><summary>✏️ Edit details</summary>
+      <div class="row2">
+        <div><label class="f">Display name</label><input type="text" data-f="displayName" value="${esc(r.displayName)}"></div>
+        <div><label class="f">Name on jersey</label><input type="text" data-f="jerseyName" maxlength="14" value="${esc(r.jerseyName)}"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f">Age</label><input type="number" data-f="age" value="${esc(r.age)}"></div>
+        <div><label class="f">Height</label><input type="text" data-f="height" value="${esc(r.height)}"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f">Build</label><select data-f="build">${opts(OPT.builds, r.build)}</select></div>
+        <div><label class="f">Role (rider's pick)</label><input type="text" data-f="role" value="${esc(r.role)}"></div>
+      </div>
+      <label class="f">Role (final — yours)</label><select data-f="roleFinal">${opts(OPT.roles, r.roleFinal)}</select>
+      <input type="text" data-f="roleFinalOther" placeholder="…or type a custom final role" style="margin-top:6px">
+      <label class="f">Personality (comma separated)</label><input type="text" data-f="personality" value="${esc(r.personality.join(', '))}">
+      <label class="f">Fun fact</label><textarea data-f="funFact">${esc(r.funFact)}</textarea>
+      <label class="check"><input type="checkbox" data-f="noGlasses"${r.noGlasses ? ' checked' : ''}> No glasses</label>
+      <label class="f">Admin notes (private)</label><textarea data-f="notes">${esc(r.notes)}</textarea>
+      <label class="f">Replace photos</label>
+      <div class="ph">${PHOTO_KINDS.map(k => `<label class="${p[k.k] ? 'set' : ''}">${k.ic} ${k.lb}${p[k.k] ? ' ✓' : ''}<input type="file" accept="image/*" data-ph="${k.k}" data-t="${t}"></label>`).join('')}</div>
+      <button class="btn green small" data-act="save" data-t="${t}" style="margin-top:10px">Save changes</button>
+    </details>
+  </div>`;
+}
+
+function replace(r) {
+  const i = RIDERS.findIndex(x => x.token === r.token);
+  if (i !== -1) RIDERS[i] = r;
+  render();
+}
+
+$('grid').addEventListener('click', async e => {
+  const big = e.target.closest('img[data-big]');
+  if (big) { lightbox(big.dataset.big); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const t = b.dataset.t, act = b.dataset.act;
+  const r = RIDERS.find(x => x.token === t);
+  try {
+    if (act === 'copy') { await navigator.clipboard.writeText(r.link || location.origin + '/?t=' + t); toast('Link copied'); return; }
+    b.disabled = true;
+    if (act === 'choose') replace((await api('admin.choose', { key: KEY, t, n: Number(b.dataset.n) })).rider);
+    if (act === 'slot') replace((await api('admin.slots', { key: KEY, t, mode: 'add' })).rider);
+    if (act === 'rm') {
+      if (!confirm('Remove image #' + b.dataset.n + ' for ' + r.name + '?')) { b.disabled = false; return; }
+      replace((await api('admin.removeImage', { key: KEY, t, n: Number(b.dataset.n) })).rider);
+    }
+    if (act === 'prompt') {
+      const j = await api('admin.prompt', { key: KEY, t });
+      await navigator.clipboard.writeText(j.prompt);
+      toast('Prompt copied ✓ — attach ' + j.photos.length + ' photos in this order: ' + j.photos.map(x => x.split(' = ')[0] + ' ' + x.split(' = ')[1].split(' ')[0].toLowerCase()).join(', '));
+      b.disabled = false;
+    }
+    if (act === 'photos') {
+      b.textContent = '⏳ Getting…';
+      const j = await api('admin.photos', { key: KEY, t });
+      const files = j.files.map(f => new File([Uint8Array.from(atob(f.data), c => c.charCodeAt(0))], f.name, { type: f.mime }));
+      if (navigator.canShare && navigator.canShare({ files }) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        await navigator.share({ files });
+      } else {
+        const zip = new JSZip(); files.forEach(f => zip.file(f.name, f));
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = (r.displayName || r.name).replace(/[^\w-]+/g, '') + '-photos.zip'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+      b.textContent = '🖼️ Get photos'; b.disabled = false;
+    }
+    if (act === 'save') {
+      const box = b.closest('.rc'), f = {};
+      box.querySelectorAll('[data-f]').forEach(el => { f[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; });
+      if (f.roleFinalOther && f.roleFinalOther.trim()) f.roleFinal = f.roleFinalOther.trim();
+      delete f.roleFinalOther;
+      f.personality = String(f.personality).split(',').map(s => s.trim()).filter(Boolean);
+      replace((await api('admin.save', { key: KEY, t, fields: f, photos: pend[t] || {} })).rider);
+      delete pend[t]; render(); toast('Saved ✓');
+    }
+  } catch (err) { toast(err.message, true); b.disabled = false; }
+});
+
+$('grid').addEventListener('change', async e => {
+  const el = e.target;
+  if (el.dataset.up && el.files[0]) {
+    const t = el.dataset.up, r = RIDERS.find(x => x.token === t);
+    try {
+      toast('Uploading…');
+      const img = await compressImage(el.files[0], 2048, 0.92);
+      replace((await api('admin.upload', { key: KEY, t, image: img })).rider);
+      toast('Uploaded for ' + r.name + ' ✓');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  if (!el.dataset.ph || !el.files[0]) return;
+  try {
+    const t = el.dataset.t;
+    pend[t] = pend[t] || {};
+    pend[t][el.dataset.ph] = await compressImage(el.files[0], el.dataset.ph === 'bike' ? 1280 : 1024);
+    el.parentElement.classList.add('set');
+    el.parentElement.firstChild.textContent = el.parentElement.firstChild.textContent.replace(/ ✓$/, '') + ' ✓';
+    toast('Photo ready — tap Save changes');
+  } catch (err) { toast(err.message, true); }
+});
+
+$('copyLinks').onclick = async () => {
+  const txt = '🚴 *L2P27 — create your 3D character!*\nTap your personal link, fill in your details and add a selfie + kit photos. I\'ll create your character and it\'ll appear on your link.\n\n' +
+    RIDERS.map(r => `${r.name}: ${r.link || location.origin + '/?t=' + r.token}`).join('\n');
+  await navigator.clipboard.writeText(txt); toast('All links copied — paste into WhatsApp');
+};
+$('q').oninput = render; $('filter').onchange = render;
+$('reload').onclick = load;
+$('logout').onclick = () => { localStorage.removeItem('l2pAdminKey'); KEY = ''; location.reload(); };
+$('loginBtn').onclick = () => { KEY = $('key').value.trim(); load(); };
+$('key').onkeydown = e => { if (e.key === 'Enter') $('loginBtn').click(); };
+if (KEY) load();
+</script>
+</body>
+</html>
