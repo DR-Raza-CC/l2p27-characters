@@ -150,7 +150,7 @@ function card(r) {
   const p = pend[r.token] || {};
   return `<div class="rc" data-t="${t}">
     <div class="hd"><div><h3>${esc(r.displayName || r.name)}</h3><div class="who">${esc(r.name)}${r.updated ? ' · updated ' + esc(r.updated) : ''}</div></div>
-      <span class="pill ${cls}">${label}</span></div>
+      <span>${sentAt(r.token) ? '<span class="pill green" title="Sent from this device">📲 Sent</span> ' : ''}<span class="pill ${cls}">${label}</span></span></div>
     <dl class="facts">
       <dt>Jersey</dt><dd>${esc(r.jerseyName) || '—'}</dd>
       <dt>Age (20/8/27) / height</dt><dd>${esc(r.age) || '—'} / ${esc(r.height) || '—'}</dd>
@@ -170,6 +170,7 @@ function card(r) {
     <div class="actions">
       <span class="pill">Images ${r.images.length}/${r.allowed}</span>
       <button class="btn ghost small" data-act="slot" data-t="${t}">+1 slot</button>
+      <button class="btn green small" data-act="send" data-t="${t}">📲 Send</button>
       <button class="btn ghost small" data-act="copy" data-t="${t}">🔗 Copy link</button>
       <a class="btn ghost small" href="${esc(r.link) || ('./?t=' + t)}" target="_blank">Open as rider</a>
     </div>
@@ -199,6 +200,36 @@ function card(r) {
   </div>`;
 }
 
+function waMessage(r) {
+  const link = r.link || (location.origin + '/?t=' + r.token);
+  return 'Salaam ' + (r.displayName || r.name.split(' ')[0]) + ',\n\n' +
+    'Create your 3D character in this order:\n' +
+    '1. Take a selfie - does not matter what you are wearing.\n' +
+    '2. Take 1 screenshot each of your favourite jersey, bike, helmet, glasses, gloves, & shoes.  Keep it safe!\n' +
+    '3. Click your personalised link and add your details. ' + link + '\n' +
+    '4. Upload the screenshots in the correct panels.\n' +
+    '5. Save!\n' +
+    '6. You will be sent on the same link the complete 3D character.\n\n' +
+    'Why are we doing this?\n' +
+    'Your character will be used to create an introduction clip and the L2P mini cartoon.\n\n' +
+    "W'Salaam,\nDesiRiders Exec Team";
+}
+
+let introFile = null;
+async function getIntro() {
+  if (introFile) return introFile;
+  const blob = await (await fetch('intro.mp4')).blob();
+  introFile = new File([blob], 'DesiRiders-L2P27.mp4', { type: 'video/mp4' });
+  return introFile;
+}
+
+function markSent(t) {
+  try { const s = JSON.parse(localStorage.getItem('l2pSent') || '{}'); s[t] = Date.now(); localStorage.setItem('l2pSent', JSON.stringify(s)); } catch (e) {}
+}
+function sentAt(t) {
+  try { return JSON.parse(localStorage.getItem('l2pSent') || '{}')[t] || 0; } catch (e) { return 0; }
+}
+
 function replace(r) {
   const i = RIDERS.findIndex(x => x.token === r.token);
   if (i !== -1) RIDERS[i] = r;
@@ -215,6 +246,23 @@ $('grid').addEventListener('click', async e => {
     if (act === 'copy') { await navigator.clipboard.writeText(r.link || location.origin + '/?t=' + t); toast('Link copied'); return; }
     b.disabled = true;
     if (act === 'choose') replace((await api('admin.choose', { key: KEY, t, n: Number(b.dataset.n) })).rider);
+    if (act === 'send') {
+      const msg = waMessage(r);
+      try { await navigator.clipboard.writeText(msg); } catch (e) {}
+      const file = await getIntro();
+      const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+      if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text: msg });
+          markSent(t); toast('Sent to ' + r.name + ' ✓ (message also copied, paste it as the caption if it is missing)');
+        } catch (e) { if (e.name !== 'AbortError') throw e; }
+      } else {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+        window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+        markSent(t); toast('Video downloaded and WhatsApp opened. Attach the video, the message is already typed (and copied).');
+      }
+      b.disabled = false; render(); return;
+    }
     if (act === 'slot') replace((await api('admin.slots', { key: KEY, t, mode: 'add' })).rider);
     if (act === 'rm') {
       if (!confirm('Remove image #' + b.dataset.n + ' for ' + r.name + '?')) { b.disabled = false; return; }
